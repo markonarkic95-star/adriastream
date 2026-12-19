@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import Hls from 'hls.js'
-import { Tv, Film, Search, Heart, Play, Upload, Radio, Menu, MonitorPlay, CalendarDays, Globe2, Info } from 'lucide-react'
+import { Tv, Film, Search, Heart, Play, Upload, Radio, Menu, MonitorPlay, CalendarDays, Globe2, Info, ExternalLink } from 'lucide-react'
 
 const countries = ['Sve države', 'Bosna i Hercegovina', 'Srbija', 'Hrvatska', 'Crna Gora', 'Slovenija', 'Sjeverna Makedonija']
 const categories = ['Sve kategorije', 'Nacionalni', 'Informativni', 'Sport', 'Filmovi', 'Muzika', 'Zabava', 'Dječiji']
@@ -18,6 +18,16 @@ const demoChannels = [
   ['Demo kanal 4','Slovenija','Nacionalni','SI'],
   ['Demo dječiji','Sjeverna Makedonija','Dječiji','DJ'],
 ].map((x,i)=>({id:`demo-${i}`,name:x[0],country:x[1],category:x[2],initials:x[3]}))
+
+// Zvanične platforme emitera. Linkovi vode na njihove servise, ne na ugrađene streamove.
+const officialPlatforms = [
+  {country:'Bosna i Hercegovina',name:'BHRT',description:'Zvanična stranica javnog servisa BiH. Dostupnost TV prenosa provjeriti na platformi.',url:'https://www.bhrt.ba/',status:'Provjeriti dostupnost uživo'},
+  {country:'Srbija',name:'RTS Planeta',description:'Zvanična platforma Radio-televizije Srbije. Pojedini sadržaji mogu imati teritorijalna ograničenja.',url:'https://rtsplaneta.rs/',status:'Zvanična platforma'},
+  {country:'Hrvatska',name:'HRTi',description:'Zvanična platforma Hrvatske radiotelevizije. Dostupnost programa zavisi od prava i lokacije.',url:'https://hrti.hrt.hr/',status:'Provjeriti dostupnost uživo'},
+  {country:'Crna Gora',name:'MNE Play',description:'Zvanična platforma RTCG-a za TV i druge sadržaje.',url:'https://mneplay.me/',status:'Zvanična platforma'},
+  {country:'Slovenija',name:'RTV 365',description:'Zvanična digitalna platforma RTV Slovenija. Dostupnost pojedinih sadržaja može biti ograničena.',url:'https://365.rtvslo.si/',status:'Zvanična platforma'},
+  {country:'Sjeverna Makedonija',name:'MRT Play',description:'Zvanična platforma Makedonske radio-televizije.',url:'https://play.mrt.com.mk/live/mrt1',status:'Zvanični prenos MRT 1'},
+]
 
 function parseM3U(text) {
   const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean), result=[]
@@ -43,6 +53,7 @@ export default function App() {
   const [notice,setNotice]=useState('Katalog je demonstracioni. TV prenosi će biti dostupni nakon povezivanja odobrenih izvora.')
   const [playlistUrl,setPlaylistUrl]=useState('')
   const [showGuide,setShowGuide]=useState(false)
+  const [officialCountry,setOfficialCountry]=useState('Sve države')
 
   const visible=useMemo(()=>channels.filter(c=>
     `${c.name} ${c.country} ${c.category}`.toLowerCase().includes(query.toLowerCase()) &&
@@ -50,6 +61,8 @@ export default function App() {
     (category===categories[0] || c.category===category) &&
     (!onlyFavorites || favorites.includes(c.id))
   ),[channels,query,country,category,onlyFavorites,favorites])
+
+  const officialVisible=officialPlatforms.filter(p=>officialCountry==='Sve države'||p.country===officialCountry)
 
   function playChannel(c) {
     setActive(c)
@@ -94,6 +107,7 @@ export default function App() {
       <div className="side-label country-label">MOJA LISTA</div>
       <button className={`nav ${onlyFavorites?'active':''}`} onClick={()=>setOnlyFavorites(v=>!v)}><Heart size={18}/> Omiljeni kanali</button>
       <button className="nav" onClick={()=>document.getElementById('playlist-import')?.scrollIntoView({behavior:'smooth'})}><Upload size={18}/> Uvoz kanala</button>
+      <button className="nav" onClick={()=>document.getElementById('official-platforms')?.scrollIntoView({behavior:'smooth'})}><Globe2 size={18}/> Zvanični TV prenosi</button>
       <div className="sidebar-bottom">Jedna pretplata. Sve opcije.<br/><b>7,99 € / mjesečno</b></div>
     </aside>
     <main className="main">
@@ -113,6 +127,16 @@ export default function App() {
           {!visible.length&&<p className="muted">Nema kanala za izabrane filtere.</p>}
         </div></div>
       </section>
+
+      <section className="official-section" id="official-platforms">
+        <div className="section-heading official-heading"><div><div className="eyebrow">PROVJERENI IZVORI</div><h2>Zvanični TV prenosi</h2><p>Otvori zvaničnu platformu emitera. Neki programi mogu biti ograničeni po lokaciji.</p></div></div>
+        <div className="official-filter"><Globe2 size={16}/><select value={officialCountry} onChange={e=>setOfficialCountry(e.target.value)}><option>Sve države</option>{countries.slice(1).map(x=><option key={x}>{x}</option>)}</select></div>
+        <div className="official-grid">
+          {officialVisible.map(p=><article className="official-card" key={p.name}><div className="official-card-top"><span className="official-country">{p.country}</span><span className="official-mark"><Tv size={18}/></span></div><h3>{p.name}</h3><p>{p.description}</p><small>{p.status}</small><a href={p.url} target="_blank" rel="noreferrer"><span>Otvori zvaničnu platformu</span><ExternalLink size={15}/></a></article>)}
+        </div>
+        <div className="official-note"><Info size={16}/><span>Ovi linkovi vode na zvanične servise emitera. Trenutno se ne reprodukuju unutar AdriaStream plejera i njihovo navođenje ne znači da AdriaStream ima prava za redistribuciju sadržaja.</span></div>
+      </section>
+
       <section className="guide-card"><button className="guide-toggle" onClick={()=>setShowGuide(v=>!v)}><span><CalendarDays size={17}/> TV programski vodič (EPG)</span><span>{showGuide?'Sakrij':'Prikaži'}</span></button>{showGuide&&<div className="guide-content"><b>Demonstracioni programski vodič</b><p>Programski raspored će se prikazivati kada povežemo pouzdane EPG podatke za odabrane kanale.</p><div className="guide-row"><span>Trenutno</span><b>Podaci nisu dostupni</b></div><div className="guide-row"><span>Sljedeće</span><b>Čeka se EPG izvor</b></div></div>}</section>
       <section className="import-card" id="playlist-import"><div className="import-icon"><Upload/></div><div className="import-copy"><b>Dodaj svoju TV listu</b><p>Uvezi M3U/M3U8 fajl ili URL izvora kojem imaš pravo pristupa.</p></div><label className="upload-button">Izaberi M3U fajl<input type="file" accept=".m3u,.m3u8,.txt" onChange={importFile}/></label><div className="url-import"><input value={playlistUrl} onChange={e=>setPlaylistUrl(e.target.value)} placeholder="URL M3U liste"/><button onClick={importUrl}>Učitaj URL</button></div></section>
       <footer>© 2026 AdriaStream · Demonstracioni katalog. TV i video sadržaj biće dostupan iz izvora sa odgovarajućim pravima.</footer>

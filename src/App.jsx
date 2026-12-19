@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Hls from 'hls.js'
-import { Tv, Film, Search, Heart, Play, Upload, Radio, Menu, MonitorPlay, CalendarDays, Globe2, Info, ExternalLink } from 'lucide-react'
+import { Tv, Film, Search, Heart, Play, Upload, Radio, Menu, MonitorPlay, CalendarDays, Globe2, Info, ExternalLink, User, LogOut, X } from 'lucide-react'
+import { supabase } from './supabase'
 
 const countries = ['Sve države', 'Bosna i Hercegovina', 'Srbija', 'Hrvatska', 'Crna Gora', 'Slovenija', 'Sjeverna Makedonija']
 const categories = ['Sve kategorije', 'Nacionalni', 'Informativni', 'Sport', 'Filmovi', 'Muzika', 'Zabava', 'Dječiji']
@@ -54,6 +55,66 @@ export default function App() {
   const [playlistUrl,setPlaylistUrl]=useState('')
   const [showGuide,setShowGuide]=useState(false)
   const [officialCountry,setOfficialCountry]=useState('Sve države')
+
+  // Supabase autentifikacija
+  const [session,setSession]=useState(null)
+  const [authOpen,setAuthOpen]=useState(false)
+  const [authMode,setAuthMode]=useState('login')
+  const [authEmail,setAuthEmail]=useState('')
+  const [authPassword,setAuthPassword]=useState('')
+  const [authName,setAuthName]=useState('')
+  const [authMessage,setAuthMessage]=useState('')
+  const [authBusy,setAuthBusy]=useState(false)
+
+  useEffect(()=>{
+    let mounted=true
+    supabase.auth.getSession().then(({data})=>{
+      if(mounted) setSession(data.session)
+    })
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,nextSession)=>{
+      setSession(nextSession)
+    })
+    return ()=>{
+      mounted=false
+      subscription.unsubscribe()
+    }
+  },[])
+
+  async function handleAuth(e) {
+    e.preventDefault()
+    setAuthBusy(true)
+    setAuthMessage('')
+    try {
+      if(authMode==='register') {
+        const {data,error}=await supabase.auth.signUp({
+          email:authEmail.trim(),
+          password:authPassword,
+          options:{data:{full_name:authName.trim()}}
+        })
+        if(error) throw error
+        setAuthMessage(data.session
+          ? 'Registracija je uspješna. Prijavljeni ste.'
+          : 'Registracija je zaprimljena. Provjerite e-mail i potvrdite adresu prije prijave.')
+      } else {
+        const {error}=await supabase.auth.signInWithPassword({
+          email:authEmail.trim(),
+          password:authPassword
+        })
+        if(error) throw error
+        setAuthMessage('Uspješno ste prijavljeni.')
+      }
+    } catch(error) {
+      setAuthMessage(error.message || 'Došlo je do greške. Pokušajte ponovo.')
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  async function handleSignOut() {
+    const {error}=await supabase.auth.signOut()
+    if(error) setNotice(`Greška pri odjavi: ${error.message}`)
+    else setNotice('Uspješno ste se odjavili.')
+  }
 
   const visible=useMemo(()=>channels.filter(c=>
     `${c.name} ${c.country} ${c.category}`.toLowerCase().includes(query.toLowerCase()) &&
@@ -111,7 +172,10 @@ export default function App() {
       <div className="sidebar-bottom">Jedna pretplata. Sve opcije.<br/><b>7,99 € / mjesečno</b></div>
     </aside>
     <main className="main">
-      <header className="topbar"><button className="mobile-menu" aria-label="Meni"><Menu/></button><div><div className="eyebrow">DOBRO DOŠLI U ADRIASTREAM</div><h1>Gledaj ono što voliš.</h1></div><div className="subscription">PRETPLATA <b>7,99 € / mj.</b></div></header>
+      <header className="topbar"><button className="mobile-menu" aria-label="Meni"><Menu/></button><div><div className="eyebrow">DOBRO DOŠLI U ADRIASTREAM</div><h1>Gledaj ono što voliš.</h1></div><div className="topbar-actions"><div className="subscription">PRETPLATA <b>7,99 € / mj.</b></div>{session?<div className="account-actions"><span className="account-email"><User size={15}/>{session.user.email}</span><button className="auth-trigger" onClick={handleSignOut}><LogOut size={15}/> Odjava</button></div>:<button className="auth-trigger" onClick={()=>{setAuthOpen(true);setAuthMessage('')}}><User size={16}/> Prijava / Registracija</button>}</div></header>
+
+      {authOpen&&<div className="auth-overlay" role="dialog" aria-modal="true" aria-label="Prijava i registracija"><div className="auth-card"><button className="auth-close" onClick={()=>setAuthOpen(false)} aria-label="Zatvori"><X size={19}/></button><div className="eyebrow">ADRIASTREAM NALOG</div><h2>{authMode==='login'?'Prijava':'Kreiranje naloga'}</h2><div className="auth-tabs"><button className={authMode==='login'?'selected':''} onClick={()=>{setAuthMode('login');setAuthMessage('')}}>Prijava</button><button className={authMode==='register'?'selected':''} onClick={()=>{setAuthMode('register');setAuthMessage('')}}>Registracija</button></div><form onSubmit={handleAuth}>{authMode==='register'&&<label>Ime i prezime<input value={authName} onChange={e=>setAuthName(e.target.value)} placeholder="Vaše ime" autoComplete="name" required/></label>}<label>E-mail<input type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="ime@email.com" autoComplete="email" required/></label><label>Lozinka<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="Najmanje 6 znakova" minLength={6} autoComplete={authMode==='login'?'current-password':'new-password'} required/></label><button className="auth-submit" type="submit" disabled={authBusy}>{authBusy?'Molimo sačekajte...':authMode==='login'?'Prijavi se':'Napravi nalog'}</button></form>{authMessage&&<p className="auth-message" role="status">{authMessage}</p>}<p className="auth-footnote">Registracija i prijava koriste Supabase. Plaćanje i provjera aktivne pretplate još nisu povezani.</p></div></div>}
+
       <section className="hero"><div className="hero-copy"><div className="live-pill"><span/> TV UŽIVO</div><h2>Tvoj region.<br/><span>Na jednom mjestu.</span></h2><p>Regionalna televizija i video sadržaj kroz jedno jednostavno iskustvo.</p></div><div className="hero-art"><div className="orb orb-one"/><div className="orb orb-two"/><Tv size={88}/><span>ADRIASTREAM</span></div></section>
       <div className="section-heading"><div><div className="eyebrow">TV BIBLIOTEKA</div><h2>Pronađi kanal</h2></div><div className="search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Pretraži kanale..."/></div></div>
       <div className="filter-bar">
